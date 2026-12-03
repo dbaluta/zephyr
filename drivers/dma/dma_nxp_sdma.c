@@ -5,6 +5,7 @@
  */
 #include <zephyr/device.h>
 #include <zephyr/drivers/dma.h>
+#include <zephyr/drivers/clock_control.h>
 #include <zephyr/irq.h>
 #include <zephyr/cache.h>
 #include <zephyr/logging/log.h>
@@ -23,6 +24,8 @@ AT_NONCACHEABLE_SECTION_ALIGN(static sdma_context_data_t
 struct sdma_dev_cfg {
 	SDMAARM_Type *base;
 	void (*irq_config)(void);
+	const struct device *clk_dev;
+	clock_control_subsys_t clk_id;
 };
 
 struct sdma_channel_data {
@@ -468,6 +471,20 @@ static int dma_nxp_sdma_init(const struct device *dev)
 	struct sdma_dev_data *data = dev->data;
 	const struct sdma_dev_cfg *cfg = dev->config;
 	sdma_config_t defconfig;
+	int ret;
+
+	if (cfg->clk_dev) {
+		if (!device_is_ready(cfg->clk_dev)) {
+			LOG_ERR("%s: clock controller not ready", __func__);
+			return -ENODEV;
+		}
+
+		ret = clock_control_on(cfg->clk_dev, cfg->clk_id);
+		if (ret < 0) {
+			LOG_ERR("%s: failed to enable clock: %d", __func__, ret);
+			return ret;
+		}
+	}
 
 	data->dma_ctx.magic = DMA_MAGIC;
 	data->dma_ctx.dma_channels = FSL_FEATURE_SDMA_MODULE_CHANNEL;
@@ -484,6 +501,14 @@ static int dma_nxp_sdma_init(const struct device *dev)
 	return 0;
 }
 
+#define SDMA_CLK_DEV(inst)						\
+	COND_CODE_1(DT_INST_NODE_HAS_PROP(inst, clocks),		\
+		    (DEVICE_DT_GET(DT_INST_CLOCKS_CTLR(inst))), (NULL))
+
+#define SDMA_CLK_ID(inst)						\
+	COND_CODE_1(DT_INST_NODE_HAS_PROP(inst, clocks),		\
+		    ((clock_control_subsys_t)DT_INST_CLOCKS_CELL(inst, name)), (NULL))
+
 #define DMA_NXP_SDMA_INIT(inst)						\
 	static ATOMIC_DEFINE(dma_nxp_sdma_channels_atomic_##inst,	\
 			     FSL_FEATURE_SDMA_MODULE_CHANNEL);		\
@@ -494,6 +519,8 @@ static int dma_nxp_sdma_init(const struct device *dev)
 	static const struct sdma_dev_cfg sdma_cfg_##inst = {		\
 		.base = (SDMAARM_Type *)DT_INST_REG_ADDR(inst),				\
 		.irq_config = dma_nxp_sdma_##inst_irq_config,		\
+		.clk_dev = SDMA_CLK_DEV(inst),				\
+		.clk_id = SDMA_CLK_ID(inst),				\
 	};								\
 	static void dma_nxp_sdma_##inst_irq_config(void)		\
 	{								\

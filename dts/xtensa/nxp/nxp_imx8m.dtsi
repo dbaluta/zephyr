@@ -127,7 +127,11 @@
 			reg = <0x30c30000 DT_SIZE_K(64)>;
 
 			mclk-is-output;
-			clocks = <&mclk1>;
+			/*
+			 * Gate from AudioMix. MCLK1 is the SAI3 clock root,
+			 * whose rate and parent are set by Linux (codec MCLK).
+			 */
+			clocks = <&ccm IMX_CCM_SAI3_CLK 0x0 0x0>;
 			clock-names = "mclk1";
 
 			interrupt-parent = <&master1>;
@@ -153,6 +157,7 @@
 			reg = <0x30e00000 DT_SIZE_K(64)>;
 			interrupt-parent = <&master1>;
 			interrupts = <2 0>;
+			clocks = <&ccm IMX_CCM_SDMA3_CLK 0x0 0x0>;
 			#dma-cells = <2>;
 			status = "disabled";
 		};

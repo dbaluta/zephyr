@@ -177,6 +177,30 @@ static const clock_ip_name_t xbar_clocks[] = {
 };
 #endif
 
+#ifdef CONFIG_SOC_SERIES_IMX8M
+/*
+ * Gate/ungate one AudioMix clock enable bit. Only the gate bit is touched,
+ * not the CCM root enable that CLOCK_EnableClock() would also set (and
+ * CLOCK_DisableClock() clear): the SAI3 root and the audio PLL are owned by
+ * Linux, which feeds the codec MCLK from them.
+ */
+static void imx8m_audiomix_gate(clock_ip_name_t gate, bool on)
+{
+	volatile uint32_t *reg = (volatile uint32_t *)((uintptr_t)AUDIOMIX +
+					AUDIOMIX_TUPLE_OFFSET(gate));
+	uint32_t mask = BIT(AUDIOMIX_TUPLE_GATE(gate));
+	unsigned int key = irq_lock();
+
+	if (on) {
+		*reg |= mask;
+	} else {
+		*reg &= ~mask;
+	}
+
+	irq_unlock(key);
+}
+#endif /* CONFIG_SOC_SERIES_IMX8M */
+
 static int mcux_ccm_on(const struct device *dev,
 			      clock_control_subsys_t sub_system)
 {
@@ -270,6 +294,18 @@ static int mcux_ccm_on(const struct device *dev,
 		CLOCK_EnableClock(ENET_CLOCK);
 		return 0;
 #endif
+#ifdef CONFIG_SOC_SERIES_IMX8M
+#ifdef CONFIG_DAI_NXP_SAI
+	case IMX_CCM_SAI3_CLK:
+		imx8m_audiomix_gate(kCLOCK_Sai3, true);
+		return 0;
+#endif
+#ifdef CONFIG_DMA_NXP_SDMA
+	case IMX_CCM_SDMA3_CLK:
+		imx8m_audiomix_gate(kCLOCK_Sdma3, true);
+		return 0;
+#endif
+#endif
 	default:
 		(void)instance;
 		return 0;
@@ -339,6 +375,18 @@ static int mcux_ccm_off(const struct device *dev,
 
 		return 0;
 #endif
+#ifdef CONFIG_SOC_SERIES_IMX8M
+#ifdef CONFIG_DAI_NXP_SAI
+	case IMX_CCM_SAI3_CLK:
+		imx8m_audiomix_gate(kCLOCK_Sai3, false);
+		return 0;
+#endif
+#ifdef CONFIG_DMA_NXP_SDMA
+	case IMX_CCM_SDMA3_CLK:
+		imx8m_audiomix_gate(kCLOCK_Sdma3, false);
+		return 0;
+#endif
+#endif
 	default:
 		(void)instance;
 		return 0;
@@ -352,6 +400,13 @@ static int mcux_ccm_get_subsys_rate(const struct device *dev,
 	uint32_t clock_name = (uintptr_t)sub_system;
 
 	switch (clock_name) {
+
+#if defined(CONFIG_SOC_SERIES_IMX8M) && defined(CONFIG_DAI_NXP_SAI)
+	case IMX_CCM_SAI3_CLK:
+		/* MCLK1 of SAI3 is the SAI3 clock root, set up by Linux */
+		*rate = CLOCK_GetClockRootFreq(kCLOCK_Sai3ClkRoot);
+		break;
+#endif
 
 #ifdef CONFIG_I2C_MCUX_LPI2C
 	case IMX_CCM_LPI2C_CLK:

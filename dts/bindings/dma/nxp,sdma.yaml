@@ -10,6 +10,9 @@ include: [dma-controller.yaml, base.yaml]
 properties:
   reg:
     required: true
+  clocks:
+    type: phandle-array
+    description: Optional clock gate of the SDMA, enabled at init
   "#dma-cells":
     const: 2
 
