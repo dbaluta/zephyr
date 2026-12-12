@@ -15,7 +15,7 @@
 LOG_MODULE_REGISTER(pinctrl_nxp_port, CONFIG_PINCTRL_LOG_LEVEL);
 
 /* Port register addresses. */
-static PORT_Type *ports[] = {
+static PORT_Type *const ports[] = {
 	(PORT_Type *)DT_REG_ADDR(DT_NODELABEL(porta)),
 	(PORT_Type *)DT_REG_ADDR(DT_NODELABEL(portb)),
 	(PORT_Type *)DT_REG_ADDR(DT_NODELABEL(portc)),
@@ -65,7 +65,7 @@ static int pinctrl_mcux_init(const struct device *dev)
 	err = clock_control_on(config->clock_dev, config->clock_subsys);
 	if (err) {
 		LOG_ERR("failed to enable clock (err %d)", err);
-		return -EINVAL;
+		return err;
 	}
 
 	return 0;
